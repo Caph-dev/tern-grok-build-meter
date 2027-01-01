@@ -1,0 +1,96 @@
+local snapshot, problem
+local busy = false
+
+local function card()
+    local s = snapshot
+    local rows = {}
+    local function add(row) table.insert(rows, row) end
+    local sync = {
+        id = "sync", text = busy and "更新中…" or (s and s.updated or "未更新"),
+        actions = not busy and {{id = "refresh", label = "刷新"}} or nil,
+    }
+    if s then add({id = "identity", text = s.account}) end
+    if problem then add({id = "problem", text = problem, tone = "error"}) end
+    if not s then
+        add(sync)
+        return rows
+    end
+    add({id = "weekly", label = "7d", text = "", meter = s.used})
+    add({id = "period", label = `·  {s.percent}  ·  {s.reset}  ·`, text = ""})
+    local arrow, rate = s.pace:match("^(%S+) (.+)$")
+    add({id = "pace", label = arrow, text = rate or s.pace, tone = s.paceTone})
+
+    local t = s.tokens
+    if not t then
+        add({id = "problem", text = "未能读取 OMP 会话记录", tone = "warn"})
+        add(sync)
+        return rows
+    end
+    add({id = "tokens", heading = true, text = "本周期 Token"})
+    add({id = "total", label = t.total, text = `{t.calls} 次模型调用`})
+    add({id = "input", label = "非缓存输入", text = t.input})
+    add({id = "output", label = "输出", text = t.output})
+    add({id = "read", label = "缓存读取", text = t.read})
+    if t.write ~= "0" then add({id = "write", label = "缓存写入", text = t.write}) end
+    add({id = "hit-rate", label = "缓存命中率", text = t.hitRate})
+    add({id = "estimate", label = "估算费用", text = t.estimate})
+    if t.incomplete then add({id = "incomplete", text = "部分 OMP 记录未能读取", tone = "warn"}) end
+    add({id = "recent", heading = true, text = "最近 7 天", label = `{t.recent} Token`,
+        chart = {kind = "bars", min = 0, series = t.days}})
+    for i, day in ipairs(t.days) do
+        add({id = `day-{i}`, label = day.label, text = ""})
+    end
+    add({id = "today", label = "今日消耗", text = `{t.today} Token`})
+    add(sync)
+    return rows
+end
+
+tern.chrome.widget("quota", {
+    name = "Grok Build",
+    description = "OMP 的 Grok Build 周额度、重置倒计时与本机 Token 用量",
+    icon = "provider-xai-oauth",
+    styles = {"bar"},
+    render = function()
+        local s = snapshot
+        return {
+            text = s and ((problem and "旧数据 · " or "") .. s.summary) or (busy and "读取中…" or "未连接"),
+            value = s and s.used, tone = problem and "warn" or (s and s.tone), card = card(),
+        }
+    end,
+})
+
+local function update()
+    if busy then return end
+    busy = true
+    tern.chrome.refresh()
+    local function finish(data)
+        busy = false
+        problem = data.error
+        if data.signedOut then snapshot = nil end
+        if not problem then snapshot = data end
+        tern.chrome.refresh()
+    end
+    local function failed()
+        finish({error = "读取失败，请检查 OMP 和 Python 3"})
+    end
+    local started = pcall(tern.process.run, {"python3", "-I", "-B", "meter.py"}, {timeout_ms = 30000}, function(r)
+        if r.status ~= 0 then failed() return end
+        local ok, data = pcall(tern.json.decode, r.stdout)
+        if not ok or type(data) ~= "table" then failed() return end
+        finish(data)
+    end)
+    if not started then failed() end
+end
+
+tern.on("widget_action", function(ev)
+    if ev.widget == "quota" and ev.row == "sync" and ev.act == "refresh" then
+        update()
+        return true
+    end
+end)
+
+local function poll()
+    update()
+    tern.timer(60000, poll)
+end
+tern.timer(0, poll)

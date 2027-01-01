@@ -1,0 +1,241 @@
+.wg[data-widget='grok-build-meter/quota'],
+.wgc[data-widget='grok-build-meter/quota'] {
+    --gm-slow: light-dark(#005b96, #75caff);
+    --gm-fast: light-dark(#994300, #ffb664);
+    --gm-ink: light-dark(#31485e, #dae5ef);
+    --gm-track: light-dark(#cedae4, #3b4756);
+    --gm-text: "PingFang SC", var(--sans);
+    --gm-number: "SF Pro Text", "PingFang SC", system-ui;
+}
+
+.wg[data-widget='grok-build-meter/quota'] {
+    .wg-v {
+        font-family: var(--gm-number);
+        font-variant-numeric: tabular-nums;
+        font-weight: 400;
+    }
+    .wg-bar { background: var(--gm-track); }
+    .wg-fill { background: var(--gm-ink); }
+    &[data-tone='warn'], &[data-tone='error'] {
+        color: var(--gm-fast);
+        .wg-fill { background: var(--gm-fast); }
+    }
+}
+
+.wgc[data-widget='grok-build-meter/quota'] {
+    width: 310px;
+    font-family: var(--gm-text);
+    font-weight: 400;
+
+    .wgc-title, .wgc-k, .wgc-plugin-v, .wgc-plugin-meta, .wgc-plugin-act {
+        font-family: var(--gm-text);
+        font-size: 12px;
+        font-weight: 400;
+    }
+    .wgc-plugin-act {
+        font-weight: 500;
+    }
+    [data-id='weekly'] .wgc-k, [data-id='period'] .wgc-k,
+    [data-id='pace'] .wgc-plugin-v, [data-id='total'] .wgc-k,
+    [data-id='total'] .wgc-plugin-v, [data-id='input'] .wgc-plugin-v,
+    [data-id='output'] .wgc-plugin-v, [data-id='read'] .wgc-plugin-v,
+    [data-id='write'] .wgc-plugin-v, [data-id='estimate'] .wgc-plugin-v,
+    [data-id='hit-rate'] .wgc-plugin-v, [data-id='today'] .wgc-plugin-v,
+    .wgc-plugin-meta, [data-id='sync'] .wgc-plugin-v {
+        font-family: var(--gm-number);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .wgc-head {
+        padding: 14px 16px 0;
+        gap: 7px;
+    }
+    .wgc-title {
+        font-size: 15px;
+        font-weight: 600;
+    }
+    .wgc-ico {
+        color: var(--t1);
+    }
+    .wgc-plugin-rows {
+        padding: 12px 16px;
+    }
+    .wgc-head + .wgc-plugin-rows {
+        border-top: 0;
+        padding-top: 2px;
+    }
+    [data-id='identity'] .wgc-plugin-v {
+        color: var(--t3);
+        text-align: left;
+        padding-left: 23px;
+    }
+    .wgc-plugin-rows:has(> [data-id='weekly']) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        column-gap: 9px;
+    }
+    [data-id='identity'], [data-id='problem'] {
+        flex: 0 0 100%;
+    }
+    [data-id='weekly'], [data-id='period'], [data-id='pace'] {
+        flex-wrap: nowrap;
+        margin-top: 10px;
+        padding-bottom: 0;
+        gap: 6px;
+        .wgc-k, .wgc-plugin-v {
+            flex: none;
+            max-width: none;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--gm-ink);
+        }
+    }
+    [data-id='weekly'] {
+        flex: 1 1 0;
+    }
+    [data-id='weekly'] .wgc-meter {
+        flex: 1 1 0;
+        height: 6px;
+        background: var(--gm-track);
+    }
+    [data-id='weekly'] .wgc-fill {
+        background: var(--gm-ink);
+    }
+    [data-id='pace'] {
+        gap: 3px;
+        .wgc-k { font-family: "Maple Mono Normal NF CN", var(--mono); }
+        &[data-tone='ok'] .wgc-k, &[data-tone='ok'] .wgc-plugin-v {
+            color: var(--gm-slow);
+        }
+        &[data-tone='error'] .wgc-k, &[data-tone='error'] .wgc-plugin-v {
+            color: var(--gm-fast);
+        }
+    }
+
+    .wgc-sh .wgc-plugin-v {
+        font-weight: 600;
+        color: var(--t2);
+    }
+    .wgc-plugin-rows:has(> [data-id='tokens']) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        padding-bottom: 14px;
+    }
+    [data-id='tokens'], [data-id='total'] {
+        flex: 0 0 100%;
+        margin-bottom: 0;
+    }
+    [data-id='total'] {
+        align-items: baseline;
+        margin: 3px 0 12px;
+    }
+    [data-id='total'] .wgc-k {
+        color: var(--t1);
+        font-size: 24px;
+        line-height: 31px;
+        font-weight: 600;
+        max-width: 65%;
+    }
+    [data-id='total'] .wgc-plugin-v {
+        color: var(--t3);
+    }
+    [data-id='input'], [data-id='output'], [data-id='read'], [data-id='write'] {
+        flex: 1 1 20%;
+        min-width: 0;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: flex-start;
+        gap: 2px;
+        line-height: 16px;
+        .wgc-k {
+            flex: none;
+            max-width: 100%;
+        }
+        .wgc-plugin-v {
+            flex: none;
+            font-size: 14px;
+            line-height: 18px;
+            font-weight: 500;
+            color: var(--t1);
+        }
+    }
+    [data-id='output'], [data-id='read'], [data-id='write'] {
+        padding-left: 12px;
+        border-left: 1px solid var(--l1);
+    }
+    [data-id='hit-rate'], [data-id='incomplete'], [data-id='recent'], [data-id='today'] {
+        flex: 0 0 100%;
+    }
+    [data-id='hit-rate'] {
+        margin-top: 10px;
+        padding-top: 8px;
+        border-top: 1px solid var(--l1);
+    }
+    [data-id='estimate'], [data-id='sync'] {
+        flex: 0 0 100%;
+        margin-top: 3px;
+    }
+    [data-id='estimate'] .wgc-k {
+        max-width: none;
+    }
+    [data-id='hit-rate'] .wgc-plugin-v, [data-id='estimate'] .wgc-plugin-v,
+    [data-id='today'] .wgc-plugin-v {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--gm-ink);
+    }
+    .wgc-plugin-rows:has(> [data-id='recent']) {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0;
+    }
+    [data-id='recent'] {
+        row-gap: 8px;
+        padding-bottom: 0;
+        .wgc-plugin-chart {
+            height: 34px;
+            gap: 0;
+            .b {
+                margin: 0 8px;
+                max-width: none;
+                border-radius: 3px 3px 1px 1px;
+                background: var(--gm-ink);
+                &[data-tone='accent'] { background: var(--gm-slow); }
+                &:hover { background: var(--t1); }
+            }
+        }
+    }
+    [data-id^='day-'] {
+        flex: 1 1 0;
+        justify-content: center;
+        .wgc-k {
+            font-size: 11px;
+            color: var(--t3);
+        }
+    }
+    [data-id='day-7'] .wgc-k {
+        color: var(--gm-slow);
+        font-weight: 600;
+    }
+    [data-id='today'] {
+        margin-top: 6px;
+    }
+    .wgc-plugin-meta {
+        color: var(--t2);
+        font-weight: 500;
+    }
+    [data-id='sync'] .wgc-plugin-v {
+        font-size: 11px;
+        color: var(--t3);
+    }
+    [data-id='sync'] {
+        margin-top: 8px;
+        min-height: 18px;
+        line-height: 18px;
+    }
+    [data-id='sync'] .wgc-plugin-act {
+        color: var(--accent-ink);
+    }
+}

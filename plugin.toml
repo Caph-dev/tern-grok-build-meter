@@ -1,0 +1,8 @@
+schema = 1
+id = "grok-build-meter"
+name = "Grok Build Meter"
+version = "1.1.0"
+description = "OMP 的 Grok Build 周额度、对话与后台调用、缓存命中率及近 7 天 Token 用量"
+icon = "provider-xai-oauth"
+window = "window.luau"
+styles = ["card.css"]
