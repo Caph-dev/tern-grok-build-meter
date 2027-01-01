@@ -4,6 +4,8 @@
 
 适用于通过 [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) 的 `cursor` 提供方使用 Grok Build 订阅的用户。**不依赖 Grok CLI，也不读取其会话目录。**
 
+<img src="./screenshot.png" alt="Grok Build Meter 展开的周额度、缓存命中率、估算费用和最近 7 天用量" width="311">
+
 ## 安装
 
 需要 Tern、Git、Python 3.9+（命令为 `python3`）和 OMP。插件优先使用 macOS 上 Tern 管理的 OMP，否则从 `PATH` 查找 `omp`。
