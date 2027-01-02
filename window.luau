@@ -68,9 +68,10 @@ tern.chrome.widget("quota", {
     end,
 })
 
-local function update()
+local function update(manual)
     if busy then return end
     busy = true
+    pcall(tern.kv.set, "lastQuery", tern.now())
     tern.chrome.refresh()
     local function finish(data)
         busy = false
@@ -82,10 +83,16 @@ local function update()
     local function failed()
         finish({error = "读取失败，请检查 OMP 和 Python 3"})
     end
-    local started = pcall(tern.process.run, {tern.runtime.os == "windows" and "python.exe" or "python3", "-I", "-B", "-X", "utf8", "meter.py"}, {timeout_ms = 40000}, function(r)
+    local args = {tern.runtime.os == "windows" and "python.exe" or "python3", "-I", "-B", "-X", "utf8", "meter.py"}
+    if manual then table.insert(args, "refresh") end
+    local started = pcall(tern.process.run, args, {timeout_ms = 40000}, function(r)
         if r.status ~= 0 then failed() return end
         local ok, data = pcall(tern.json.decode, r.stdout)
         if not ok or type(data) ~= "table" then failed() return end
+        if data.pending then
+            tern.timer(5000, function() busy = false; update() end)
+            return
+        end
         finish(data)
     end)
     if not started then failed() end
@@ -93,7 +100,7 @@ end
 
 tern.on("widget_action", function(ev)
     if ev.widget == "quota" and ev.row == "sync" and ev.act == "refresh" then
-        update()
+        update(true)
         return true
     end
 end)
@@ -102,4 +109,16 @@ local function poll()
     update()
     tern.timer(60000, poll)
 end
-tern.timer(0, poll)
+-- A reload discards timers, but the previous VM's child keeps running.
+-- Throttle launches across VMs; Python owns the actual cross-process lock.
+local ok, last = pcall(tern.kv.get, "lastQuery")
+local age = ok and type(last) == "number" and tern.now() - last or math.huge
+if age >= 0 and age < 15000 then
+    local read, data = pcall(function()
+        return tern.json.decode(tern.fs.read(tern.plugin.data .. "/refresh.lock", 262144)).data
+    end)
+    if read and data and not data.error then snapshot = data end
+    tern.timer(snapshot and 60000 - age or 5000, poll)
+else
+    tern.timer(ok and 0 or 1500, poll)
+end

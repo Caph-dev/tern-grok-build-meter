@@ -50,6 +50,8 @@ tern plugin install https://github.com/Caph-dev/tern-grok-build-meter.git --forc
 
 ## 订阅查询与隐私
 
+多个窗口或插件重载同时查询时，只执行一次查询。自动刷新可复用 15 秒内的用量结果，缓存不保存邮箱。点击「刷新」可跳过用量缓存。
+
 插件通过 `omp token xai-oauth --list` 将用量账号与登录列表匹配。唯一匹配时，通过 `omp token xai-oauth --account` 读取该账号的访问令牌，仅用于 HTTPS 请求 `https://cli-chat-proxy.grok.com/v1/settings`，不跟随重定向。只取 `subscription_tier_display`，不根据用量推测套餐。此接口由 Grok CLI 使用，可能变更。
 
 插件使用 Python 标准库，在 Tern 数据目录缓存统计索引和按账号区分的计划名称、查询时间。成功缓存 6 小时，失败后等待 10 分钟再尝试。手动刷新额度不会绕过计划缓存。不保存令牌、设置原文、邮箱或对话正文。

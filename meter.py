@@ -3,6 +3,7 @@ import hashlib
 import http.client
 import json
 import os
+import runpy
 import sqlite3
 import subprocess
 import time
@@ -312,7 +313,4 @@ def main():
 
 
 if __name__ == '__main__':
-    # Do not hold the plugin directory open during network calls on Windows.
-    if os.name == 'nt' and os.environ.get('TERN_PLUGIN_DATA'):
-        os.chdir(os.environ['TERN_PLUGIN_DATA'])
-    print(json.dumps(main(), ensure_ascii=False))
+    runpy.run_path(str(Path(__file__).with_name('guard.py')))['run'](main)
