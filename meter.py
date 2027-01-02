@@ -282,7 +282,7 @@ def snapshot(payload, now, provider):
                 plan=plan,
                 reset=datetime.fromtimestamp(end / 1000).strftime('%m/%d %H:%M'),
                 summary=f'{percent}  {countdown(end - now)}', pace=pace, paceTone=tone,
-                updated=datetime.fromtimestamp(report['fetchedAt'] / 1000).strftime('%H:%M 更新'),
+                updated=datetime.fromtimestamp(report['fetchedAt'] / 1000).strftime('%H:%M') + ' 更新',
                 tone='error' if used >= .95 else 'warn' if used >= .8 else 'muted', tokens=tokens)
 
 
