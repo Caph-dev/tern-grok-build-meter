@@ -8,7 +8,7 @@
 
 ## 安装
 
-需要 Tern、Git、Python 3.9+（命令为 `python3`）和 OMP。插件优先使用 macOS 上 Tern 管理的 OMP，否则从 `PATH` 查找 `omp`。
+需要 Tern、Git、Python 3.9+（Windows 使用 `python.exe`，其他平台使用 `python3`）和 OMP。插件优先使用 Windows 和 macOS 上 Tern 管理的 OMP，否则从 `PATH` 查找 `omp`。
 
 1. 在 OMP 登录对应的 Cursor 账号，检查订阅：
 

@@ -73,7 +73,7 @@ local function update()
     local function failed()
         finish({error = "读取失败，请检查 OMP 和 Python 3"})
     end
-    local started = pcall(tern.process.run, {"python3", "-I", "-B", "meter.py"}, {timeout_ms = 30000}, function(r)
+    local started = pcall(tern.process.run, {tern.runtime.os == "windows" and "python.exe" or "python3", "-I", "-B", "-X", "utf8", "meter.py"}, {timeout_ms = 30000}, function(r)
         if r.status ~= 0 then failed() return end
         local ok, data = pcall(tern.json.decode, r.stdout)
         if not ok or type(data) ~= "table" then failed() return end

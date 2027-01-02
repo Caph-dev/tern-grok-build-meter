@@ -9,7 +9,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 
-MANAGED = Path.home() / 'Library/Application Support/Tern/omp/bin/omp'
+MANAGED = (Path(os.environ['LOCALAPPDATA']) / 'Tern/omp/bin/omp.exe' if os.name == 'nt'
+           else Path.home() / 'Library/Application Support/Tern/omp/bin/omp')
 OMP = str(MANAGED) if MANAGED.is_file() else 'omp'
 SESSIONS = Path.home() / '.omp/agent/sessions'
 PROVIDER = 'cursor'
