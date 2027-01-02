@@ -233,7 +233,7 @@ def snapshot(payload, now, provider):
         return dict(error=f'OMP 有多个 {provider} 账号，请先选择', signedOut=True)
     if not reports:
         if any(a['provider'] == provider for a in payload.get('accountsWithoutUsage', [])):
-            return dict(error=f'{provider} 已登录，OMP 未提供额度', signedOut=True)
+            return dict(error=f'{provider} 已登录，OMP 未提供额度')
         if any(a['provider'] == provider for a in payload.get('disabledCredentials', [])):
             return dict(error=f'{provider} 授权已停用，请在 OMP 重新登录', signedOut=True)
         return None
@@ -248,7 +248,7 @@ def snapshot(payload, now, provider):
         if window.get('id') == period and end and duration and end - duration <= now < end:
             break
     else:
-        return dict(error=f'{provider} 未返回有效的订阅周期，请刷新', signedOut=True)
+        return dict(error=f'{provider} 未返回有效的订阅周期，请刷新')
     start = end - duration
     meta = report.get('metadata') or {}
     used = pool['amount']['usedFraction']
@@ -280,7 +280,7 @@ def snapshot(payload, now, provider):
             pass
     return dict(account=meta.get('email') or 'Grok', used=min(used, 1), percent=percent,
                 provider=provider, products=products, period='月' if monthly else '7d',
-                elapsed=(now - start) / duration,
+                elapsed=(now - start) / duration, resetAt=end,
                 plan=plan,
                 reset=datetime.fromtimestamp(end / 1000).strftime('%m/%d %H:%M'),
                 summary=f'{percent}  {countdown(end - now)}', pace=pace, paceTone=tone,
@@ -307,6 +307,7 @@ def main():
                 continue
             if not result.get('error'):
                 return result
+            transient = transient or not result.get('signedOut')
             problems.append(result['error'])
     return dict(error='；'.join(problems) or '请在 OMP 登录 Grok Build 或 Grok（xai-oauth）',
                 signedOut=not transient)
