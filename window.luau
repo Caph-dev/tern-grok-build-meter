@@ -17,7 +17,11 @@ local function card()
     end
     add({id = "source", label = "订阅计划", text = s.plan ~= "" and `{s.plan} ↗` or "前往查看 ↗",
         href = "https://grok.com/dashboard/billing"})
-    add({id = "weekly", label = s.period, text = "", meter = s.used})
+    add({id = "weekly", label = s.period, text = "", chart = {
+        kind = "bars", min = 0, max = 1,
+        series = {{value = s.used, title = `额度已用 {s.percent}`}},
+        marks = {{value = s.elapsed, title = string.format("本周期时间已过 %.1f%%", s.elapsed * 100)}},
+    }})
     add({id = "period", label = `·  {s.percent}  ·  {s.reset}  ·`, text = ""})
     local arrow, rate = s.pace:match("^(%S+) (.+)$")
     add({id = "pace", label = arrow, text = rate or s.pace, tone = s.paceTone})

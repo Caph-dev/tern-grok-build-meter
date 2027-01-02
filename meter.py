@@ -279,6 +279,7 @@ def snapshot(payload, now, provider):
             pass
     return dict(account=meta.get('email') or 'Grok', used=min(used, 1), percent=percent,
                 provider=provider, products=products, period='月' if monthly else '7d',
+                elapsed=(now - start) / duration,
                 plan=plan,
                 reset=datetime.fromtimestamp(end / 1000).strftime('%m/%d %H:%M'),
                 summary=f'{percent}  {countdown(end - now)}', pace=pace, paceTone=tone,

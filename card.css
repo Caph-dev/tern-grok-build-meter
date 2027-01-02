@@ -94,13 +94,32 @@
     [data-id='weekly'] {
         flex: 1 1 0;
     }
-    [data-id='weekly'] .wgc-meter {
+    [data-id='weekly'] .wgc-plugin-chart {
         flex: 1 1 0;
         height: 6px;
+        border-radius: 3px;
         background: var(--gm-track);
-    }
-    [data-id='weekly'] .wgc-fill {
-        background: var(--gm-ink);
+        .b {
+            flex: none;
+            width: calc(var(--v) * 100%);
+            min-width: 0;
+            max-width: none;
+            height: 100%;
+            border-radius: inherit;
+            background: var(--gm-ink);
+        }
+        .mk {
+            inset: -3px auto auto calc(var(--v) * 100%);
+            width: 8px;
+            height: 12px;
+            margin: 0 0 0 -4px;
+            &::before {
+                inset: 0 3px;
+                border: none;
+                border-radius: 1px;
+                background: var(--gm-fast);
+            }
+        }
     }
     [data-id='pace'] {
         gap: 3px;
