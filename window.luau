@@ -15,18 +15,23 @@ local function card()
         add(sync)
         return rows
     end
-    add({id = "weekly", label = "7d", text = "", meter = s.used})
+    add({id = "source", label = "订阅计划", text = s.plan ~= "" and `{s.plan} ↗` or "前往查看 ↗",
+        href = "https://grok.com/dashboard/billing"})
+    add({id = "weekly", label = s.period, text = "", meter = s.used})
     add({id = "period", label = `·  {s.percent}  ·  {s.reset}  ·`, text = ""})
     local arrow, rate = s.pace:match("^(%S+) (.+)$")
     add({id = "pace", label = arrow, text = rate or s.pace, tone = s.paceTone})
 
+    for i, product in ipairs(s.products) do
+        add({id = `product-{i}`, label = product.name, text = product.percent})
+    end
     local t = s.tokens
     if not t then
         add({id = "problem", text = "未能读取 OMP 会话记录", tone = "warn"})
         add(sync)
         return rows
     end
-    add({id = "tokens", heading = true, text = "本周期 Token"})
+    add({id = "tokens", heading = true, text = `本机 Token · {s.provider}`})
     add({id = "total", label = t.total, text = `{t.calls} 次模型调用`})
     add({id = "input", label = "非缓存输入", text = t.input})
     add({id = "output", label = "输出", text = t.output})
@@ -46,8 +51,8 @@ local function card()
 end
 
 tern.chrome.widget("quota", {
-    name = "Grok Build",
-    description = "OMP 的 Grok Build 周额度、重置倒计时与本机 Token 用量",
+    name = "Grok Meter",
+    description = "Grok 订阅额度、重置倒计时、产品消耗和本机 Token 用量",
     icon = "provider-xai-oauth",
     styles = {"bar"},
     render = function()
@@ -73,7 +78,7 @@ local function update()
     local function failed()
         finish({error = "读取失败，请检查 OMP 和 Python 3"})
     end
-    local started = pcall(tern.process.run, {tern.runtime.os == "windows" and "python.exe" or "python3", "-I", "-B", "-X", "utf8", "meter.py"}, {timeout_ms = 30000}, function(r)
+    local started = pcall(tern.process.run, {tern.runtime.os == "windows" and "python.exe" or "python3", "-I", "-B", "-X", "utf8", "meter.py"}, {timeout_ms = 40000}, function(r)
         if r.status ~= 0 then failed() return end
         local ok, data = pcall(tern.json.decode, r.stdout)
         if not ok or type(data) ~= "table" then failed() return end

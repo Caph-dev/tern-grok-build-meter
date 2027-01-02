@@ -75,7 +75,7 @@
         align-items: center;
         column-gap: 9px;
     }
-    [data-id='identity'], [data-id='problem'] {
+    [data-id='identity'], [data-id='source'], [data-id^='product-'], [data-id='problem'] {
         flex: 0 0 100%;
     }
     [data-id='weekly'], [data-id='period'], [data-id='pace'] {

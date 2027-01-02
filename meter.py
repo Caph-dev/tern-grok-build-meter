@@ -1,4 +1,6 @@
-"""Read Grok Build's Cursor subscription and local usage from OMP only."""
+"""Read OMP usage and optionally resolve the matching Grok subscription name."""
+import hashlib
+import http.client
 import json
 import os
 import sqlite3
@@ -13,13 +15,75 @@ MANAGED = (Path(os.environ['LOCALAPPDATA']) / 'Tern/omp/bin/omp.exe' if os.name 
            else Path.home() / 'Library/Application Support/Tern/omp/bin/omp')
 OMP = str(MANAGED) if MANAGED.is_file() else 'omp'
 SESSIONS = Path.home() / '.omp/agent/sessions'
-PROVIDER = 'cursor'
+# Ordered by preference. Product percentages are not additional quotas.
+POOLS = {
+    'xai-oauth': {'xai-oauth:credits:1w': '1w', 'xai-oauth:included:1mo': '1mo'},
+    'cursor': {'cursor:usd:individual-auto': 'weekly'},
+}
+PRODUCTS = {'grokbot': 'Grok Bot', 'grokbuild': 'Grok Build', 'grok': 'Grok', 'api': 'API'}
 
 
-def usage():
-    result = subprocess.run([OMP, 'usage', '--provider', PROVIDER, '--json', '--no-extensions'],
-                            capture_output=True, timeout=18, check=True)
+def usage(provider):
+    result = subprocess.run([OMP, 'usage', '--provider', provider, '--json', '--no-extensions'],
+                            capture_output=True, timeout=12, check=True)
     return json.loads(result.stdout)
+
+
+def account_position(accounts, meta):
+    # `omp token --account` takes a one-based position, not the usage credential ID.
+    email = (meta.get('email') or '').casefold()
+    matches = []
+    for line in accounts.splitlines():
+        position, _, label = line.partition('. ')
+        if position.isdecimal() and label and (label.casefold() == email or label == meta.get('accountId')):
+            matches.append(position)
+    return matches[0] if len(matches) == 1 else None
+
+
+def fetch_plan(meta):
+    def omp_token(*args):
+        return subprocess.run([OMP, 'token', 'xai-oauth', *args], timeout=3, check=True,
+                              stdin=subprocess.DEVNULL, capture_output=True).stdout.decode().strip()
+
+    position = account_position(omp_token('--list'), meta)
+    if not position:
+        return ''
+    token = omp_token('--account', position)
+    if not token or not token.isascii() or not token.isprintable() or ' ' in token:
+        return ''
+    # Never follow redirects or put the bearer in a URL, command line or log.
+    with closing(http.client.HTTPSConnection('cli-chat-proxy.grok.com', timeout=4)) as conn:
+        conn.request('GET', '/v1/settings', headers={
+            'Authorization': 'Bearer ' + token, 'Accept': 'application/json',
+            'x-xai-token-auth': 'xai-grok-cli',
+        })
+        response = conn.getresponse()
+        if response.status != 200:
+            return ''
+        settings = json.loads(response.read(1024 * 1024))
+    name = settings.get('subscription_tier_display') if isinstance(settings, dict) else None
+    return name.strip() if isinstance(name, str) and name.isprintable() and len(name) <= 80 else ''
+
+
+def subscription_plan(meta, cache, now):
+    identity = meta.get('accountId') or meta.get('email')
+    if not identity or meta.get('credentialId') is None:
+        return ''
+    key = hashlib.sha256(f"{meta['credentialId']}:{identity}".encode()).digest()
+    with closing(sqlite3.connect(cache, timeout=1)) as db, db:
+        db.execute('CREATE TABLE IF NOT EXISTS grok_plan (account BLOB PRIMARY KEY, name TEXT, checked INTEGER)')
+        row = db.execute('SELECT name, checked FROM grok_plan WHERE account=?', (key,)).fetchone()
+        if row:
+            name, checked = row
+            lifetime = 6 * 3600 if name else 600
+            if 0 <= now - checked < lifetime * 1000:
+                return name
+        try:
+            name = fetch_plan(meta)
+        except (OSError, subprocess.SubprocessError, ValueError, http.client.HTTPException):
+            name = ''
+        db.execute('INSERT OR REPLACE INTO grok_plan VALUES (?,?,?)', (key, name, now))
+        return name
 
 
 def compact(count):
@@ -29,7 +93,7 @@ def compact(count):
         count /= 1000
 
 
-def record(entry, since, credential):
+def record(entry, since, provider, credential):
     background = entry.get('type') == 'model_usage'
     if background:
         call = entry
@@ -37,7 +101,7 @@ def record(entry, since, credential):
         call = entry['message']
     else:
         return None
-    if call.get('provider') != PROVIDER or call.get('api') != 'cursor-agent':
+    if call.get('provider') != provider or (provider == 'cursor' and call.get('api') != 'cursor-agent'):
         return None
     # OMP's off-transcript calls (titles, predictions, etc.) usually have no credentialId.
     if call.get('credentialId') not in (None, credential):
@@ -55,7 +119,7 @@ def record(entry, since, credential):
             (u.get('cost') or {}).get('total'))
 
 
-def index_file(db, path, since, credential):
+def index_file(db, path, since, provider, credential):
     stat = path.stat()
     if stat.st_mtime_ns // 1000000 < since:
         return
@@ -64,15 +128,16 @@ def index_file(db, path, since, credential):
     if row == (stat.st_size, stat.st_mtime_ns):
         return
     pos = row[0] if row and row[0] < stat.st_size else 0
+    marker = provider.encode()
     with path.open('rb') as source:
         source.seek(pos)
         for line in source:
             if not line.endswith(b'\n'):
                 break
             pos += len(line)
-            if b'cursor-agent' not in line or b'"usage"' not in line:
+            if marker not in line or b'"usage"' not in line:
                 continue
-            item = record(json.loads(line), since, credential)
+            item = record(json.loads(line), since, provider, credential)
             if item:
                 # A fork may copy every entry. Short OMP entry IDs are only unique per session.
                 db.execute('''INSERT OR IGNORE INTO counts (id, ts, total, input, output, read, write, usd)
@@ -80,7 +145,7 @@ def index_file(db, path, since, credential):
     db.execute('INSERT OR REPLACE INTO files VALUES (?,?,?,?)', (*key, pos, stat.st_mtime_ns))
 
 
-def local_usage(root, cache, start, now, credential):
+def local_usage(root, cache, start, now, provider, credential):
     if not root.is_dir():
         return None
     first = datetime.fromtimestamp(now / 1000).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=6)
@@ -96,19 +161,20 @@ def local_usage(root, cache, start, now, credential):
             PRIMARY KEY(ts,id))''')
         db.execute('BEGIN IMMEDIATE')
         period = db.execute('SELECT since, credential FROM period').fetchone()
-        if period != (since, credential):
-            if not period or period[0] > since or period[1] != credential:
+        account = f'{provider}:{credential}'
+        if period != (since, account):
+            if not period or period[0] > since or period[1] != account:
                 db.execute('DELETE FROM files')
                 db.execute('DELETE FROM counts')
             else:
                 db.execute('DELETE FROM counts WHERE ts < ?', (since,))
             db.execute('DELETE FROM period')
-            db.execute('INSERT INTO period VALUES (?,?)', (since, credential))
+            db.execute('INSERT INTO period VALUES (?,?)', (since, account))
         for path in root.rglob('*.jsonl'):
             if path.is_symlink():
                 continue
             try:
-                index_file(db, path, since, credential)
+                index_file(db, path, since, provider, credential)
             except (OSError, ValueError, KeyError, TypeError):
                 incomplete = True
         values = db.execute('''SELECT SUM(total), SUM(input), SUM(output), SUM(read), SUM(write),
@@ -156,32 +222,64 @@ def relative_pace(used, remaining, duration):
     return (f'↑ {delta}%' if delta < 10000 else '↑ >9999%'), 'error'
 
 
-def snapshot(payload, now):
-    reports = [r for r in payload['reports'] if r['provider'] == PROVIDER]
-    if len(reports) != 1:
-        return {'error': '请在 OMP 登录 Cursor' if not reports else 'OMP 有多个 Cursor 账号，请先选择',
-                'signedOut': True}
+def percent_text(fraction):
+    return f'{fraction * 100:.1f}'.removesuffix('.0') + '%'
+
+
+def snapshot(payload, now, provider):
+    reports = [r for r in payload['reports'] if r['provider'] == provider]
+    if len(reports) > 1:
+        return dict(error=f'OMP 有多个 {provider} 账号，请先选择', signedOut=True)
+    if not reports:
+        if any(a['provider'] == provider for a in payload.get('accountsWithoutUsage', [])):
+            return dict(error=f'{provider} 已登录，OMP 未提供额度', signedOut=True)
+        if any(a['provider'] == provider for a in payload.get('disabledCredentials', [])):
+            return dict(error=f'{provider} 授权已停用，请在 OMP 重新登录', signedOut=True)
+        return None
     report = reports[0]
-    weekly = next((limit for limit in report['limits'] if limit['id'] == 'cursor:usd:individual-auto'
-                   and limit.get('window', {}).get('id') == 'weekly'), None)
-    if not weekly or not weekly['window'].get('resetsAt'):
-        return {'error': 'OMP 未返回 Grok Build 周额度'}
-    meta = report['metadata']
-    end = weekly['window']['resetsAt']
-    duration = weekly['window']['durationMs']
+    limits = {limit['id']: limit for limit in report['limits']}
+    for key, period in POOLS[provider].items():
+        pool = limits.get(key)
+        if not pool:
+            continue
+        window = pool.get('window') or {}
+        end, duration = window.get('resetsAt'), window.get('durationMs')
+        if window.get('id') == period and end and duration and end - duration <= now < end:
+            break
+    else:
+        return dict(error=f'{provider} 未返回有效的订阅周期，请刷新', signedOut=True)
     start = end - duration
-    if not start <= now < end:
-        return {'error': '额度周期已变更，请刷新'}
-    used = weekly['amount']['usedFraction']
-    percent = f'{used * 100:.1f}'.removesuffix('.0') + '%'
+    meta = report.get('metadata') or {}
+    used = pool['amount']['usedFraction']
+    percent = percent_text(used)
+    monthly = window['id'] == '1mo'
+    products = []
+    if period == '1w':
+        for slug, name in PRODUCTS.items():
+            item = limits.get(f'xai-oauth:product:{slug}:1w')
+            if item and (item.get('window') or {}).get('resetsAt') == end:
+                fraction = (item.get('amount') or {}).get('usedFraction')
+                if isinstance(fraction, (int, float)) and fraction > 0:
+                    products.append(dict(name=name, percent=percent_text(fraction)))
+    plan = meta.get('planType')
+    plan = plan.strip() if isinstance(plan, str) else ''
+    directory = os.environ.get('TERN_PLUGIN_DATA')
+    cache = Path(directory) / 'counts.sqlite' if directory else ':memory:'
+    if not plan and provider == 'xai-oauth':
+        try:
+            plan = subscription_plan(meta, cache, now)
+        except sqlite3.Error:
+            plan = ''
     pace, tone = relative_pace(used, end - report['fetchedAt'], duration)
-    try:
-        directory = os.environ.get('TERN_PLUGIN_DATA')
-        cache = Path(directory) / 'counts.sqlite' if directory else ':memory:'
-        tokens = local_usage(SESSIONS, cache, start, now, meta['credentialId'])
-    except (OSError, sqlite3.Error):
-        tokens = None
-    return dict(account=meta.get('email') or 'Cursor', used=min(used, 1), percent=percent,
+    tokens = None
+    if meta.get('credentialId') is not None:
+        try:
+            tokens = local_usage(SESSIONS, cache, start, now, provider, meta['credentialId'])
+        except (OSError, sqlite3.Error):
+            pass
+    return dict(account=meta.get('email') or 'Grok', used=min(used, 1), percent=percent,
+                provider=provider, products=products, period='月' if monthly else '7d',
+                plan=plan,
                 reset=datetime.fromtimestamp(end / 1000).strftime('%m/%d %H:%M'),
                 summary=f'{percent}  {countdown(end - now)}', pace=pace, paceTone=tone,
                 updated=datetime.fromtimestamp(report['fetchedAt'] / 1000).strftime('%H:%M 更新'),
@@ -189,15 +287,31 @@ def snapshot(payload, now):
 
 
 def main():
-    try:
-        return snapshot(usage(), time.time_ns() // 1000000)
-    except FileNotFoundError:
-        return {'error': '未找到 OMP'}
-    except subprocess.TimeoutExpired:
-        return {'error': 'OMP 读取超时，请刷新'}
-    except (OSError, subprocess.CalledProcessError, ValueError, TypeError, KeyError):
-        return {'error': '读取失败，请检查 omp usage --provider cursor'}
+    problems = []
+    transient = False
+    for provider in POOLS:
+        try:
+            result = snapshot(usage(provider), time.time_ns() // 1000000, provider)
+        except FileNotFoundError:
+            return {'error': '未找到 OMP'}
+        except subprocess.TimeoutExpired:
+            transient = True
+            problems.append(f'{provider} 读取超时')
+        except (OSError, subprocess.CalledProcessError, ValueError, TypeError, KeyError):
+            transient = True
+            problems.append(f'请检查 omp usage --provider {provider}')
+        else:
+            if result is None:
+                continue
+            if not result.get('error'):
+                return result
+            problems.append(result['error'])
+    return dict(error='；'.join(problems) or '请在 OMP 登录 Grok Build 或 Grok（xai-oauth）',
+                signedOut=not transient)
 
 
 if __name__ == '__main__':
+    # Do not hold the plugin directory open during network calls on Windows.
+    if os.name == 'nt' and os.environ.get('TERN_PLUGIN_DATA'):
+        os.chdir(os.environ['TERN_PLUGIN_DATA'])
     print(json.dumps(main(), ensure_ascii=False))
